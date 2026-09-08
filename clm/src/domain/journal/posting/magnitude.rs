@@ -56,3 +56,40 @@ impl AsRef<Money> for Magnitude {
         &self.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::money::Currency;
+
+    /// A euro amount, in cents.
+    fn eur(amount: i64) -> Money {
+        Money::new(amount, Currency::EUR)
+    }
+
+    #[test]
+    fn new_accepts_a_positive_amount() {
+        let magnitude = Magnitude::new(eur(150)).expect("positive");
+        assert_eq!(magnitude.to_money(), eur(150));
+    }
+
+    #[test]
+    fn new_refuses_zero() {
+        // A posting of nothing moves nothing; it would balance either side
+        // while saying something happened.
+        assert!(matches!(
+            Magnitude::new(eur(0)),
+            Err(MagnitudeError::NonPositive)
+        ));
+    }
+
+    #[test]
+    fn new_refuses_a_negative_amount() {
+        // Direction belongs to `Side`. A negative magnitude would let one
+        // posting mean two different things at once.
+        assert!(matches!(
+            Magnitude::new(eur(-150)),
+            Err(MagnitudeError::NonPositive)
+        ));
+    }
+}

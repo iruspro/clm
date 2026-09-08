@@ -6,28 +6,33 @@ use time::Date;
 use crate::domain::journal::{BalancedPostings, Entry, EntryRepository};
 use crate::domain::{EntryId, RepoError};
 
-/// Input for [`AddJournalEntryService`].
-pub struct AddJournalEntryCommand {
+/// Input for [`Service`].
+pub struct Command {
+    /// The day the entry happened, which need not be the day it is recorded.
     pub date: Date,
+    /// What the entry says about itself, or an empty `String` for nothing.
     pub description: String,
+    /// The lines it moves money between, already balanced by their type.
     pub postings: BalancedPostings,
 }
 
 /// Builds an [`Entry`] with a freshly generated id and stores it, returning
 /// that id.
-pub struct AddJournalEntryService<ER> {
+pub struct Service<ER> {
     entries: ER,
 }
 
-impl<ER> AddJournalEntryService<ER>
+impl<ER> Service<ER>
 where
     ER: EntryRepository,
 {
+    /// Takes the repository the service writes through.
     pub fn new(entries: ER) -> Self {
-        AddJournalEntryService { entries }
+        Service { entries }
     }
 
-    pub fn execute(&self, cmd: AddJournalEntryCommand) -> Result<EntryId, ServiceError> {
+    /// Records the entry and returns the id it was given.
+    pub fn execute(&self, cmd: Command) -> Result<EntryId, ServiceError> {
         let id = EntryId::new();
 
         let entry = Entry::new(id, cmd.date, cmd.description, cmd.postings);
@@ -37,6 +42,7 @@ where
     }
 }
 
+/// What can stop an entry being recorded.
 #[derive(Error, Debug)]
 pub enum ServiceError {
     /// A repository operation failed (not found or storage error).

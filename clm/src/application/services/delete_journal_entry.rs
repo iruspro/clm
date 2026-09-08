@@ -8,6 +8,7 @@ use crate::domain::{EntryId, RepoError};
 /// Input for [`Service`].
 #[derive(Debug)]
 pub struct Command {
+    /// The entry to strike out.
     pub id: EntryId,
 }
 
@@ -24,10 +25,12 @@ impl<ER> Service<ER>
 where
     ER: EntryRepository,
 {
+    /// Takes the repository the service writes through.
     pub fn new(entries: ER) -> Self {
         Service { entries }
     }
 
+    /// Deletes the entry, and with it every posting it made.
     pub fn execute(&self, cmd: Command) -> Result<(), ServiceError> {
         self.entries.delete(cmd.id).map_err(|err| match err {
             RepoError::NotFound => ServiceError::NotFound,
@@ -36,6 +39,7 @@ where
     }
 }
 
+/// What can stop an entry being deleted.
 #[derive(Error, Debug)]
 pub enum ServiceError {
     /// No entry is stored under the id the command names.

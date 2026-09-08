@@ -1,3 +1,6 @@
+//! [`SQLiteEntryRepository`] — [`Entry`] aggregates across the `journal_entry`
+//! and `posting` tables.
+
 use rusqlite::{Connection, Error, Row};
 use sea_query::{Expr, ExprTrait, Iden, Query, SqliteQueryBuilder};
 use sea_query_rusqlite::RusqliteBinder;
@@ -25,6 +28,7 @@ pub struct SQLiteEntryRepository<'a> {
 }
 
 impl<'a> SQLiteEntryRepository<'a> {
+    /// Borrows a connection to work through; it outlives the repository.
     pub fn new(db: &'a Connection) -> Self {
         Self { db }
     }
@@ -32,7 +36,7 @@ impl<'a> SQLiteEntryRepository<'a> {
     /// Writes the postings of `entry`, which the caller has already cleared of
     /// any previous ones.
     fn write_postings(&self, entry: &Entry) -> Result<(), RepoError> {
-        for posting in entry.postings().clone().into_vec() {
+        for posting in entry.postings().as_ref() {
             let (sql, values) = Query::insert()
                 .into_table(PostingIden::Table)
                 .columns([

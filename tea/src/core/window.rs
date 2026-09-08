@@ -37,13 +37,10 @@ impl<R: Display> Window<R> {
         self.back.front().expect("the root is never dropped")
     }
 
-    /// Change the route, but do not trigger a page load.
+    /// Moves to `route`, pushing it onto the history.
     ///
-    /// This will add a new entry to the browser history.
-    ///
-    /// # Note
-    /// Adding a new route in that scenario will clear out any future
-    /// routes.
+    /// Clears the forward stack: stepping back and then somewhere new leaves
+    /// nothing to step forward to.
     pub(crate) fn push_route(&mut self, route: R) {
         self.back.push_front(route);
         self.forward.clear();

@@ -201,3 +201,60 @@ impl TryFrom<u8> for AccountKind {
     }
 }
 // endregion
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn assets_and_expenses_grow_on_the_debit_side() {
+        assert_eq!(AccountKind::Asset.normal_balance(), Side::Debit);
+        assert_eq!(AccountKind::Expense.normal_balance(), Side::Debit);
+    }
+
+    #[test]
+    fn what_is_owed_or_earned_grows_on_the_credit_side() {
+        assert_eq!(AccountKind::Liability.normal_balance(), Side::Credit);
+        assert_eq!(AccountKind::Equity.normal_balance(), Side::Credit);
+        assert_eq!(AccountKind::Income.normal_balance(), Side::Credit);
+    }
+
+    #[test]
+    fn kind_discriminants_are_the_ones_already_in_the_database() {
+        // These are the stored format, and the schema constrains the column to
+        // `0..=4`. Renumbering them would reread every account as another kind.
+        assert_eq!(AccountKind::Asset.as_u8(), 0);
+        assert_eq!(AccountKind::Liability.as_u8(), 1);
+        assert_eq!(AccountKind::Equity.as_u8(), 2);
+        assert_eq!(AccountKind::Income.as_u8(), 3);
+        assert_eq!(AccountKind::Expense.as_u8(), 4);
+    }
+
+    #[test]
+    fn every_kind_round_trips_through_its_discriminant() {
+        for kind in AccountKind::ALL {
+            let decoded = AccountKind::try_from(kind.as_u8()).expect("a discriminant just made");
+            assert_eq!(decoded, kind);
+        }
+    }
+
+    #[test]
+    fn an_unclaimed_discriminant_is_refused() {
+        // `ALL` is searched rather than matched with a `_` arm, so a value no
+        // variant claims is reported instead of quietly becoming an asset.
+        assert!(matches!(
+            AccountKind::try_from(5),
+            Err(AccountError::UnknownKind(5))
+        ));
+    }
+
+    #[test]
+    fn all_lists_every_variant_exactly_once() {
+        // `ALL` drives decoding and the kind picker both, so a variant left out
+        // of it would be unreachable rather than merely absent.
+        let mut discriminants: Vec<u8> = AccountKind::ALL.iter().map(|k| k.as_u8()).collect();
+        discriminants.sort_unstable();
+        discriminants.dedup();
+        assert_eq!(discriminants.len(), AccountKind::ALL.len());
+    }
+}

@@ -1,3 +1,5 @@
+//! What the main loop waits on: the terminal, and the runtime's own traffic.
+
 use std::sync::mpsc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -10,7 +12,9 @@ use crate::core::Result;
 /// Everything the main loop can wake up for.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event<Msg> {
+    /// Traffic the runtime posted to itself.
     Internal(InternalEvent<Msg>),
+    /// Something from outside, for the model's `subscriptions` to read.
     Publisher(Publisher),
 }
 
@@ -22,6 +26,7 @@ pub(crate) enum InternalEvent<Msg> {
     Msg(Msg),
 }
 
+/// Where an event a model can subscribe to came from.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Publisher {
     /// Input from the terminal.
@@ -59,7 +64,7 @@ impl<Msg> From<TerminalEvent> for Event<Msg> {
 // endregion
 
 // region: Events handler
-/// Event handler.
+/// The one channel the main loop waits on, and the thread that feeds it.
 pub(crate) struct EventHandler<Msg> {
     /// Event sender channel, cloned for anything that reports back.
     sender: mpsc::Sender<Event<Msg>>,
@@ -74,6 +79,7 @@ pub(crate) struct EventHandler<Msg> {
 }
 
 impl<Msg: Send + 'static> EventHandler<Msg> {
+    /// Opens the channel and starts polling the terminal every `tick_rate`.
     pub(crate) fn new(tick_rate: Duration) -> Self {
         let (sender, receiver) = mpsc::channel();
         let terminal_event_sender = mpsc::Sender::clone(&sender);
@@ -93,15 +99,13 @@ impl<Msg: Send + 'static> EventHandler<Msg> {
         mpsc::Sender::clone(&self.sender)
     }
 
-    /// Receive the next event from the handler threads.
-    ///
-    /// This function will always block the current thread if there is no data
-    /// available and it's possible for more data to be sent.
+    /// Blocks until the next event arrives, or every sender is gone.
     pub(crate) fn next(&self) -> Result<Event<Msg>> {
         Ok(self.receiver.recv()?)
     }
 }
 
+/// Polls the terminal forever, sending a tick whenever `tick_rate` runs out.
 fn terminal_event_handler<Msg>(sender: mpsc::Sender<Event<Msg>>, tick_rate: Duration) {
     let mut last_tick = Instant::now();
     loop {

@@ -1,3 +1,10 @@
+//! One account group: its fields above, the accounts it holds below.
+//!
+//! The same screen creates a group and edits one — an id of `None` means it has
+//! not been saved yet. An account can be moved out from here, either to another
+//! group (`m`, which takes the keys until it is settled) or to none at all
+//! (`r`); both go through the same service the account screen uses.
+
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -43,16 +50,20 @@ const UNSAVED: &str = " New group ";
 /// The fields of a group, in the order they are drawn.
 const FIELDS: [Field; 2] = [Field::Name, Field::Description];
 
+/// The group screen: the form, the accounts, and where the cursors are.
 #[derive(Debug)]
 pub struct Model {
     /// The group's id, or `None` until it has been saved for the first time.
     id: Option<Uuid>,
+    /// The name as typed.
     name: String,
+    /// The description as typed.
     description: String,
     /// The accounts in this group, by name.
     accounts: Vec<Account>,
     /// Every other group — where an account can be moved to.
     destinations: Vec<Destination>,
+    /// What the keys currently do.
     mode: Mode,
     /// Cursor in [`FIELDS`].
     field: usize,
@@ -60,6 +71,7 @@ pub struct Model {
     selected: usize,
     /// Cursor in [`destinations`](Self::destinations), while one is being picked.
     target: usize,
+    /// The outcome of the last action.
     status: Status,
 }
 
@@ -79,7 +91,9 @@ enum Mode {
 /// A field of the group the cursor can sit on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Field {
+    /// Typed into.
     Name,
+    /// Typed into.
     Description,
 }
 
@@ -88,7 +102,9 @@ enum Field {
 enum Status {
     /// Nothing has happened yet.
     Idle,
+    /// It worked; the line is drawn green.
     Done(String),
+    /// It did not; the line is drawn red.
     Failed(String),
 }
 
@@ -727,53 +743,85 @@ fn wrapping_prev(current: usize, len: usize) -> usize {
 pub struct Loaded {
     /// The stored group, or `None` for one that has not been saved yet.
     group: Option<Info>,
+    /// The accounts it holds, by name.
     accounts: Vec<Account>,
+    /// Every other group, as somewhere an account could go.
     destinations: Vec<Destination>,
 }
 
 /// The group's own fields, as stored.
 #[derive(Debug)]
 struct Info {
+    /// Its display name.
     name: String,
+    /// Its description, empty when it has none.
     description: String,
 }
 
 /// One account in the group.
 #[derive(Debug)]
 pub struct Account {
+    /// The account a move would repoint.
     id: Uuid,
+    /// Its display name.
     name: String,
+    /// What it is for.
     kind: AccountKind,
+    /// What it holds, in the account's own terms rather than debit-positive.
     balance: Money,
 }
 
 /// Another group, as an account's possible destination.
 #[derive(Debug)]
 pub struct Destination {
+    /// The group an account would move to.
     id: Uuid,
+    /// Its display name.
     name: String,
+    /// How many accounts it already holds.
     accounts: u32,
 }
 
+/// What the group screen answers to.
 #[derive(Debug)]
 pub enum Msg {
+    /// The worker has read the group, its accounts and the other groups, or
+    /// failed to. Boxed: it is much the largest thing a message carries.
     Loaded(Result<Box<Loaded>, String>),
+    /// Hand the keys to the fields.
     FocusFields,
+    /// Hand the keys to the account list.
     FocusAccounts,
+    /// Move down inside whichever split has the keys.
     SelectNext,
+    /// Move up inside whichever split has the keys.
     SelectPrev,
+    /// Start typing into the selected field, keeping its text to put back.
     Edit,
+    /// Append a character to the open field.
     Typed(char),
+    /// Drop the last character of the open field.
     Deleted,
+    /// Keep what was typed and stop typing.
     Committed,
+    /// Put the field back as it was and stop typing.
     Cancelled,
+    /// Write the group, creating it if it is new.
     Save,
+    /// The write finished, with the group's id, or failed.
     Saved(Result<Uuid, String>),
+    /// Start choosing where the selected account goes.
     StartMove,
+    /// Move down the list of destinations.
     TargetNext,
+    /// Move up the list of destinations.
     TargetPrev,
+    /// Send the account to the chosen destination.
     ConfirmMove,
+    /// Drop the move and leave the account where it is.
     CancelMove,
+    /// Take the selected account out of this group altogether.
     RemoveAccount,
+    /// A move finished, carrying what the status line should say, or failed.
     Moved(Result<String, String>),
 }

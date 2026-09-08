@@ -85,3 +85,148 @@ impl AsRef<Vec<Posting>> for BalancedPostings {
         &self.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::ids::AccountId;
+    use crate::domain::journal::posting::Magnitude;
+    use crate::domain::money::Currency;
+    use crate::domain::side::Side;
+
+    /// A posting of `amount` minor units of `currency`, on `side`.
+    fn posting(side: Side, amount: i64, currency: Currency) -> Posting {
+        Posting::new(
+            AccountId::new(),
+            side,
+            Magnitude::new(Money::new(amount, currency)).expect("a positive amount"),
+        )
+    }
+
+    /// A euro posting, in cents.
+    fn eur(side: Side, amount: i64) -> Posting {
+        posting(side, amount, Currency::EUR)
+    }
+
+    /// A dollar posting, in cents.
+    fn usd(side: Side, amount: i64) -> Posting {
+        posting(side, amount, Currency::USD)
+    }
+
+    // region: How many
+    #[test]
+    fn a_single_posting_is_too_few() {
+        // Money has to come from somewhere and go somewhere; one posting only
+        // ever says half of that.
+        assert!(matches!(
+            BalancedPostings::new(vec![eur(Side::Debit, 100)]),
+            Err(BalancedPostingsError::TooFew)
+        ));
+    }
+
+    #[test]
+    fn no_postings_at_all_is_too_few() {
+        // Caught by the count, before the balance check — an empty set sums to
+        // zero and would otherwise look perfectly balanced.
+        assert!(matches!(
+            BalancedPostings::new(Vec::new()),
+            Err(BalancedPostingsError::TooFew)
+        ));
+    }
+    // endregion
+
+    // region: Balance
+    #[test]
+    fn a_debit_and_an_equal_credit_balance() {
+        let postings = vec![eur(Side::Debit, 100), eur(Side::Credit, 100)];
+        assert!(BalancedPostings::new(postings).is_ok());
+    }
+
+    #[test]
+    fn one_debit_against_several_credits_balances() {
+        let postings = vec![
+            eur(Side::Debit, 100),
+            eur(Side::Credit, 70),
+            eur(Side::Credit, 30),
+        ];
+        assert!(BalancedPostings::new(postings).is_ok());
+    }
+
+    #[test]
+    fn sides_that_do_not_agree_are_refused() {
+        let postings = vec![eur(Side::Debit, 100), eur(Side::Credit, 99)];
+        assert!(matches!(
+            BalancedPostings::new(postings),
+            Err(BalancedPostingsError::Unbalanced)
+        ));
+    }
+
+    #[test]
+    fn two_postings_on_the_same_side_are_refused() {
+        // Both debits: the total is 200 on one side and nothing on the other.
+        let postings = vec![eur(Side::Debit, 100), eur(Side::Debit, 100)];
+        assert!(matches!(
+            BalancedPostings::new(postings),
+            Err(BalancedPostingsError::Unbalanced)
+        ));
+    }
+    // endregion
+
+    // region: Several currencies
+    #[test]
+    fn each_currency_balances_on_its_own() {
+        // No rate is applied, so the euros must answer to the euros and the
+        // dollars to the dollars.
+        let postings = vec![
+            eur(Side::Debit, 100),
+            eur(Side::Credit, 100),
+            usd(Side::Debit, 250),
+            usd(Side::Credit, 250),
+        ];
+        assert!(BalancedPostings::new(postings).is_ok());
+    }
+
+    #[test]
+    fn one_currency_off_fails_the_whole_entry() {
+        let postings = vec![
+            eur(Side::Debit, 100),
+            eur(Side::Credit, 100),
+            usd(Side::Debit, 250),
+            usd(Side::Credit, 200),
+        ];
+        assert!(matches!(
+            BalancedPostings::new(postings),
+            Err(BalancedPostingsError::Unbalanced)
+        ));
+    }
+
+    #[test]
+    fn currencies_do_not_cancel_each_other_out() {
+        // 100 cents of euro debited and 100 cents of dollar credited nets to
+        // zero only if the two are added together, which they must not be.
+        let postings = vec![eur(Side::Debit, 100), usd(Side::Credit, 100)];
+        assert!(matches!(
+            BalancedPostings::new(postings),
+            Err(BalancedPostingsError::Unbalanced)
+        ));
+    }
+    // endregion
+
+    // region: Overflow
+    #[test]
+    fn a_total_past_i64_is_reported_rather_than_wrapped() {
+        // Wrapping could bring a runaway total back to zero and let an entry
+        // that does not balance be stored as one that does.
+        let postings = vec![
+            eur(Side::Debit, i64::MAX),
+            eur(Side::Debit, i64::MAX),
+            eur(Side::Credit, i64::MAX),
+            eur(Side::Credit, i64::MAX),
+        ];
+        assert!(matches!(
+            BalancedPostings::new(postings),
+            Err(BalancedPostingsError::Money(_))
+        ));
+    }
+    // endregion
+}

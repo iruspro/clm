@@ -15,8 +15,12 @@ pub type OnRoute<W, M> = fn(<W as World>::Route) -> <M as ElmModel<W>>::Msg;
 pub struct Program<W: World, M: ElmModel<W>> {
     /// The route the window opens at, and the one `init` builds a model for.
     pub(crate) start: W::Route,
+    /// Builds the first model.
     pub(crate) init: Init<W, M>,
+    /// Asked what a [`Cmd::request_route`](crate::core::Cmd::request_route)
+    /// should mean; the model answers by navigating, or by ignoring it.
     pub(crate) on_route_request: OnRoute<W, M>,
+    /// Told where the window has actually gone, after every move.
     pub(crate) on_route_change: OnRoute<W, M>,
 }
 

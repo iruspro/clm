@@ -48,6 +48,7 @@ struct Runtime<W: World, M: ElmModel<W>> {
 }
 
 impl<W: World, M: ElmModel<W>> Runtime<W, M> {
+    /// Builds the runtime and dispatches whatever `init` asked for.
     fn new(
         title: String,
         ctx: W::Ctx,
@@ -73,6 +74,7 @@ impl<W: World, M: ElmModel<W>> Runtime<W, M> {
     }
 
     // region: Loop
+    /// Draws, waits for an event, folds it in, and runs what comes back.
     fn main_loop(&mut self) -> Result<()> {
         loop {
             self.draw()?;
@@ -136,6 +138,7 @@ impl<W: World, M: ElmModel<W>> Runtime<W, M> {
         self.send(InternalEvent::Msg(msg));
     }
 
+    /// Posts an event to the back of the loop's own queue.
     fn send(&self, event: impl Into<Event<M::Msg>>) {
         self.events_sender
             .send(event.into())

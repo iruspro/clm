@@ -1,3 +1,5 @@
+//! The main menu the app opens at: four entries, and nothing else to it.
+
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -14,16 +16,23 @@ use crate::app::{Clm, Cmd};
 /// The keys the menu answers to, spelled out under it.
 const HINT: &str = "j/k to move · Enter to select · q to quit";
 
+/// The menu, which is nothing but where the cursor is.
 #[derive(Debug)]
 pub struct Model {
+    /// The entry the cursor is on.
     selected: MenuItem,
 }
 
+/// An entry of the menu, in the order they are drawn.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MenuItem {
+    /// Opens the accounts screen.
     Accounts,
+    /// Opens the journal.
     Journal,
+    /// Opens the help page.
     Help,
+    /// Leaves the app.
     Quit,
 }
 
@@ -115,8 +124,11 @@ impl ElmModel<Clm> for Model {
     }
 }
 
+/// What the menu answers to.
 #[derive(Debug)]
 pub enum Msg {
+    /// Move down one entry, wrapping round the end.
     SelectNext,
+    /// Move up one entry, wrapping round the start.
     SelectPrev,
 }

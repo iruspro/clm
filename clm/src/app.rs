@@ -1,3 +1,11 @@
+//! **The terminal UI**, laid out as The Elm Architecture on top of [`tea`].
+//!
+//! [`App`] is the root model. It holds one page at a time and does little but
+//! forward `update`, `view` and `subscriptions` to it, relabelling the page's
+//! messages as its own; a route change swaps the page for another. The runtime
+//! runs the resulting commands against a [`Ctx`] on a background thread, so a
+//! database read never blocks a keystroke.
+
 mod page;
 mod router;
 
@@ -10,13 +18,15 @@ use tea::{ElmModel, World};
 use crate::app::router::Route;
 use crate::ctx::Ctx;
 
-/// The Elm Architecture main model
+/// The root model: whichever page the window is on.
 #[derive(Debug)]
 pub struct App {
-    /// Current page; handled by the Elm model.
+    /// The page on screen. Swapped wholesale on a route change, so a page
+    /// keeps no state once it is left.
     page: Page,
 }
 
+/// One page's model, tagged by which page it is.
 #[derive(Debug)]
 enum Page {
     Home(page::home::Model),
@@ -130,6 +140,7 @@ impl ElmModel<Clm> for App {
     }
 }
 
+/// The world this app runs in: its routes are `Route`, its context a [`Ctx`].
 pub struct Clm;
 
 impl World for Clm {
@@ -137,20 +148,30 @@ impl World for Clm {
     type Ctx = Ctx;
 }
 
+/// A [`tea`] command in this app's world, so only the message type is left to
+/// name.
 pub type Cmd<Msg> = tea::core::Cmd<Clm, Msg>;
 
+/// Everything the root model answers to: the two route messages, and each
+/// page's own wrapped up.
 #[derive(Debug)]
 pub enum Msg {
+    /// A page asked to navigate somewhere; the app pushes it onto the history.
     RequestedRoute(Route),
+    /// The window has moved, so the page it names is built afresh.
     ChangedRoute(Route),
+    /// For the home page.
     Home(page::home::Msg),
+    /// For the help page.
     Help(page::help::Msg),
+    /// For the accounts screen.
     Accounts(page::accounts::Msg),
+    /// For one account's screen.
     Account(page::account::Msg),
+    /// For one group's screen.
     Group(page::group::Msg),
+    /// For the journal.
     Journal(page::journal::Msg),
+    /// For one journal entry's screen.
     Transaction(page::transaction::Msg),
-    // Transactions,
-    // Account,
-    // Transaction,
 }

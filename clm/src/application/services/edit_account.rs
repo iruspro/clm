@@ -12,8 +12,11 @@ use crate::domain::{AccountId, Name, RepoError};
 /// instead.
 #[derive(Debug)]
 pub struct Command {
+    /// The account to edit.
     pub id: AccountId,
+    /// Its new display name.
     pub name: Name,
+    /// Its new description, or an empty `String` to clear it.
     pub description: String,
 }
 
@@ -26,10 +29,13 @@ impl<AR> Service<AR>
 where
     AR: AccountRepository,
 {
+    /// Takes the repository the service reads and writes through.
     pub fn new(accounts: AR) -> Self {
         Service { accounts }
     }
 
+    /// Applies the command to the stored account.
+    ///
     /// Read, modify, write — so an edit of an account that is not there fails
     /// instead of creating one, and the fields left out keep their values.
     pub fn execute(&self, cmd: Command) -> Result<(), ServiceError> {
@@ -47,6 +53,7 @@ where
     }
 }
 
+/// What can stop an account being edited.
 #[derive(Error, Debug)]
 pub enum ServiceError {
     /// No account is stored under the id the command names.

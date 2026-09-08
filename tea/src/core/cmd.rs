@@ -3,6 +3,11 @@
 use crate::core::World;
 
 // region: Cmd
+/// Work a model asks the runtime to carry out, gathered into one value.
+///
+/// `update` returns one every turn. It is inert until the runtime unpacks it:
+/// messages go round again, tasks cross to the worker thread, and the rest is
+/// the window's business.
 #[must_use = "a Cmd does nothing unless it is handed back to the runtime"]
 pub struct Cmd<W: World, Msg> {
     effects: Vec<Effect<W, Msg>>,
@@ -52,10 +57,16 @@ impl<W: World, Msg> Cmd<W, Msg> {
         }
     }
 
+    /// Leave the event loop, ending the program.
     pub fn quit() -> Self {
         Self::runtime(RuntimeEffect::Quit)
     }
 
+    /// Ask to go to `route`, as a question rather than a move.
+    ///
+    /// The runtime hands it to the program's `on_route_request`, so the model
+    /// is the one that decides; [`push_route`](crate::browser::navigation::push_route)
+    /// moves the window outright.
     pub fn request_route(route: W::Route) -> Self {
         Self::runtime(RuntimeEffect::RequestRoute(route))
     }

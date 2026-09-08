@@ -1,3 +1,5 @@
+//! [`MagnitudeError`] — what can stop a [`Magnitude`](super::Magnitude) being built.
+
 use thiserror::Error;
 
 /// An error from constructing a [`Magnitude`](super::Magnitude).

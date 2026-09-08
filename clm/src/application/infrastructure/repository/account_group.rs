@@ -1,3 +1,6 @@
+//! [`SQLiteAccountGroupRepository`] — [`AccountGroup`] aggregates in the
+//! `account_group` table.
+
 use rusqlite::{Connection, Error, Row};
 use sea_query::{Expr, ExprTrait, Iden, Query, SqliteQueryBuilder};
 use sea_query_rusqlite::RusqliteBinder;
@@ -7,11 +10,16 @@ use crate::db::idens::AccountGroup as AccountGroupIden;
 use crate::domain::account_group::{AccountGroup, AccountGroupRepository};
 use crate::domain::{AccountGroupId, Name, RepoError};
 
+/// Account groups in SQLite: one row of `account_group` per [`AccountGroup`].
+///
+/// Deleting a group does not delete its accounts — the schema sets their
+/// `account_group_id` to NULL, leaving them ungrouped.
 pub struct SQLiteAccountGroupRepository<'a> {
     db: &'a Connection,
 }
 
 impl<'a> SQLiteAccountGroupRepository<'a> {
+    /// Borrows a connection to work through; it outlives the repository.
     pub fn new(db: &'a Connection) -> Self {
         Self { db }
     }

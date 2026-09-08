@@ -14,6 +14,8 @@ pub use crate::core::events::{Publisher, TerminalEvent};
 
 /// The types a program is built from.
 pub trait World: Sized + 'static {
+    /// The pages a program can navigate to; the window writes one in its
+    /// location bar, which is why it has to be [`Display`].
     type Route: Display + Clone + Copy + PartialEq;
 
     /// What a [`Cmd`]'s tasks may reach — a database handle, an http client,
@@ -30,6 +32,7 @@ pub trait ElmModel<W: World>: Sized {
     /// Fold a message into the model, returning work for the runtime to do.
     fn update(&mut self, msg: Self::Msg) -> Cmd<W, Self::Msg>;
 
+    /// Draw the model into `area` — the space the window's chrome left over.
     fn view(&self, frame: &mut Frame, area: Rect);
 
     /// Say which cmd an event means here, or `None` to ignore it.

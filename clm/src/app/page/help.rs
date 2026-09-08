@@ -1,3 +1,8 @@
+//! The help page: what the app is, the words it uses, and every key.
+//!
+//! The text is built in code rather than kept in a file, so the key list is
+//! compiled alongside the bindings it describes.
+
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -19,6 +24,7 @@ const KEY_WIDTH: usize = 11;
 /// The keys this page answers to, spelled out under it.
 const HINT: &str = "j/k to scroll · H to go back · q to quit";
 
+/// The help page, which is nothing but how far down the text the reader is.
 #[derive(Debug)]
 pub struct Model {
     /// Index of the first line drawn; scrolling moves it down the text.
@@ -78,9 +84,12 @@ impl ElmModel<Clm> for Model {
     }
 }
 
+/// What the help page answers to.
 #[derive(Debug)]
 pub enum Msg {
+    /// Move one line down, stopping at the last one.
     ScrollDown,
+    /// Move one line up, stopping at the first.
     ScrollUp,
 }
 

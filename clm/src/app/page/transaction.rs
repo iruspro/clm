@@ -1,9 +1,17 @@
+//! One journal entry: its date and description above, its postings below.
+//!
+//! The same screen records an entry and corrects one — an id of `None` means it
+//! has not been recorded yet. Everything is held as typed text and only turned
+//! into domain types on save, so a half-written amount is a state the screen
+//! can be in; the title tallies the two sides meanwhile, and an entry is only
+//! accepted once they agree.
+
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Rect};
-use ratatui::style::Stylize;
+use ratatui::style::{Style, Stylize};
 use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Cell, Row, Table, TableState};
+use ratatui::widgets::{Block, Borders, Cell, Row, Table, TableState};
 use tea::ElmModel;
 use tea::browser::navigation;
 use tea::core::{Publisher, TerminalEvent};
@@ -41,17 +49,22 @@ const EMPTY: &str = "—";
 /// What a date looks like, for when what was typed does not.
 const DATE_SHAPE: &str = "Date must look like 2026-03-15.";
 
+/// The entry screen: the header, the postings, and where the cursors are.
 #[derive(Debug)]
 pub struct Model {
     /// The entry's id, or `None` until it has been recorded.
     id: Option<Uuid>,
     /// The date as typed; it becomes a real date only when the entry is saved.
     date: String,
+    /// The description as typed.
     description: String,
+    /// The lines being written, in the order they are drawn.
     postings: Vec<PostingLine>,
     /// Every account, in the order the pickers step through them.
     accounts: Vec<Choice>,
+    /// Which split the keys act on.
     focus: Focus,
+    /// What those keys currently do.
     mode: Mode,
     /// Cursor in the header: `0` is the date, `1` the description.
     field: usize,
@@ -60,13 +73,16 @@ pub struct Model {
     /// The account whose posting the cursor should land on, spent the first
     /// time the entry is read — after that the cursor is the reader's.
     from: Option<Uuid>,
+    /// The outcome of the last action.
     status: Status,
 }
 
 /// Which split the keys act on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Focus {
+    /// The date and the description.
     Header,
+    /// The postings.
     Postings,
 }
 
@@ -82,8 +98,11 @@ enum Mode {
 /// The last thing that happened, and whether it worked.
 #[derive(Debug)]
 enum Status {
+    /// Nothing has happened yet.
     Idle,
+    /// It worked; the line is drawn green.
     Done(String),
+    /// It did not; the line is drawn red.
     Failed(String),
 }
 
@@ -92,6 +111,7 @@ enum Status {
 pub struct PostingLine {
     /// Which of [`Model::accounts`] this posting lands in.
     account: usize,
+    /// Which side of the entry it is on.
     side: Side,
     /// The amount as typed — `1234.56`, in the account's own currency.
     amount: String,
@@ -100,8 +120,11 @@ pub struct PostingLine {
 /// An account a posting can name.
 #[derive(Debug)]
 pub struct Choice {
+    /// The account the posting would be recorded against.
     id: Uuid,
+    /// Its display name.
     name: String,
+    /// Its currency — the one an amount typed against it is read in.
     currency: Currency,
 }
 
@@ -437,8 +460,13 @@ impl Model {
         frame.render_widget(Text::from(lines), inner);
     }
 
-    /// The lower split: the postings, with each side's running total in the
-    /// title — an entry can only be saved when the two agree.
+    /// The lower split: the postings laid out as a ledger does it — debits on
+    /// the left, credits on the right — with each side's running total in the
+    /// title. An entry can only be saved when the two agree.
+    ///
+    /// The same shape the journal draws a recorded entry in, so an entry being
+    /// written looks like the one it will become. `t` moves a posting across
+    /// the divider.
     fn view_postings(&self, frame: &mut Frame, area: Rect) {
         let focused = self.focus == Focus::Postings;
         let debits = self.amounts(Side::Debit);
@@ -466,49 +494,99 @@ impl Model {
             return;
         }
 
+        let [debit_area, credit_area] =
+            Layout::horizontal([Constraint::Fill(1), Constraint::Fill(1)]).areas(inner);
+
+        // The rule down the middle is the stem of the T the two sides hang off.
+        let divider = Block::new()
+            .borders(Borders::LEFT)
+            .border_style(Style::new().dark_gray());
+        let credit_inner = divider.inner(credit_area);
+        frame.render_widget(divider, credit_area);
+
+        self.view_side(frame, debit_area, Side::Debit, "Debit");
+        self.view_side(frame, credit_inner, Side::Credit, "Credit");
+    }
+
+    /// One side of the entry, in the order its postings were added.
+    ///
+    /// Both sides share the one cursor, which indexes every posting rather than
+    /// this side's — so the row it sits on has to be found, and the side it is
+    /// not on draws no marker and does not scroll.
+    fn view_side(&self, frame: &mut Frame, area: Rect, side: Side, header: &'static str) {
+        let focused = self.focus == Focus::Postings;
         let typing = matches!(self.mode, Mode::Editing { .. });
-        let rows = self.postings.iter().enumerate().map(|(index, line)| {
-            let selected = focused && index == self.selected;
-            let account = match self.accounts.get(line.account) {
-                Some(choice) => choice.name.clone(),
-                None => String::from(EMPTY),
-            };
-            let currency = self
-                .currency_of(line)
-                .map(Currency::code)
-                .unwrap_or_default();
 
-            let amount = if selected && typing {
-                Line::from(vec![
-                    Span::raw(line.amount.clone()).bold(),
-                    Span::raw(CARET).bold(),
+        let here: Vec<(usize, &PostingLine)> = self
+            .postings
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| line.side == side)
+            .collect();
+
+        // Wide enough for the longest amount, the placeholder standing in for
+        // an empty one, and the caret that joins it while it is typed into.
+        let width = here
+            .iter()
+            .map(|(_, line)| line.amount.chars().count())
+            .max()
+            .unwrap_or(0)
+            .max(EMPTY.chars().count()) as u16
+            + 2;
+
+        let rows: Vec<Row<'static>> = here
+            .iter()
+            .map(|(index, line)| {
+                let selected = focused && *index == self.selected;
+                let account = match self.accounts.get(line.account) {
+                    Some(choice) => choice.name.clone(),
+                    None => String::from(EMPTY),
+                };
+                let currency = self
+                    .currency_of(line)
+                    .map(Currency::code)
+                    .unwrap_or_default();
+
+                let amount = if selected && typing {
+                    Line::from(vec![
+                        Span::raw(line.amount.clone()).bold(),
+                        Span::raw(CARET).bold(),
+                    ])
+                } else if line.amount.is_empty() {
+                    Line::from(EMPTY).dim()
+                } else {
+                    Line::from(line.amount.clone())
+                };
+
+                Row::new(vec![
+                    Cell::from(format!("{} {}", marker(selected), account)),
+                    Cell::from(currency).dim(),
+                    Cell::from(amount.right_aligned()),
                 ])
-            } else if line.amount.is_empty() {
-                Line::from(EMPTY).dim()
-            } else {
-                Line::from(line.amount.clone())
-            };
-
-            Row::new(vec![
-                Cell::from(format!("{} {}", marker(selected), account)),
-                Cell::from(side_label(line.side)).dim(),
-                Cell::from(currency).dim(),
-                Cell::from(amount.right_aligned()),
-            ])
-        });
+            })
+            .collect();
 
         let table = Table::new(
             rows,
             [
                 Constraint::Fill(1),
-                Constraint::Length(8),
-                Constraint::Length(5),
-                Constraint::Length(16),
+                Constraint::Length(4),
+                Constraint::Length(width),
             ],
+        )
+        .header(
+            Row::new(vec![
+                Cell::from(format!("  {header}")),
+                Cell::from(""),
+                Cell::from(""),
+            ])
+            .dim(),
         );
 
-        let mut state = TableState::new().with_selected(Some(self.selected));
-        frame.render_stateful_widget(table, inner, &mut state);
+        // `None` when the cursor is on the other side: nothing to scroll to.
+        let cursor = here.iter().position(|(index, _)| *index == self.selected);
+        let mut state = TableState::new().with_selected(cursor);
+        frame.render_stateful_widget(table, area, &mut state);
     }
 
     /// The outcome of the last action: green when it worked, red when it did not.
@@ -611,14 +689,6 @@ fn marker(selected: bool) -> &'static str {
     if selected { ">" } else { " " }
 }
 
-/// How a posting's side is spelled on screen.
-fn side_label(side: Side) -> &'static str {
-    match side {
-        Side::Debit => "debit",
-        Side::Credit => "credit",
-    }
-}
-
 /// A placeholder for an empty string, so a message never trails off.
 fn or_nothing(text: String) -> String {
     if text.is_empty() {
@@ -698,9 +768,8 @@ fn load(id: Option<Uuid>) -> Cmd<Msg> {
 
         let postings = entry
             .postings()
-            .clone()
-            .into_vec()
-            .into_iter()
+            .as_ref()
+            .iter()
             .map(|posting| {
                 let account = accounts
                     .iter()
@@ -754,8 +823,8 @@ fn save(id: Option<Uuid>, draft: Draft) -> Cmd<Msg> {
         let entries = SQLiteEntryRepository::new(&ctx.db);
 
         let Some(id) = id else {
-            let recorded = add_journal_entry::AddJournalEntryService::new(entries)
-                .execute(add_journal_entry::AddJournalEntryCommand {
+            let recorded = add_journal_entry::Service::new(entries)
+                .execute(add_journal_entry::Command {
                     date: draft.date,
                     description: draft.description,
                     postings: draft.postings,
@@ -811,8 +880,11 @@ fn wrapping_prev(current: usize, len: usize) -> usize {
 /// An entry that has passed every check and is ready for a service.
 #[derive(Debug)]
 pub struct Draft {
+    /// The day it happened, parsed from the typed date.
     date: Date,
+    /// What it says about itself, empty when it says nothing.
     description: String,
+    /// Its lines, already balanced by their type.
     postings: BalancedPostings,
 }
 
@@ -821,35 +893,151 @@ pub struct Draft {
 pub struct Loaded {
     /// The stored entry, or `None` for one that has not been recorded yet.
     entry: Option<Stored>,
+    /// Every account, for the posting pickers.
     accounts: Vec<Choice>,
 }
 
 /// An entry as it was stored, in the form the screen edits it.
 #[derive(Debug)]
 pub struct Stored {
+    /// The day it happened, written the way the date field is typed.
     date: String,
+    /// What it says about itself, empty when it says nothing.
     description: String,
+    /// Its lines, with amounts back in text.
     postings: Vec<PostingLine>,
 }
 
+/// What the entry screen answers to.
 #[derive(Debug)]
 pub enum Msg {
+    /// The worker has read the accounts and the entry, or failed to. Boxed:
+    /// it is much the largest thing a message carries.
     Loaded(Result<Box<Loaded>, String>),
+    /// Hand the keys to the date and description.
     FocusHeader,
+    /// Hand the keys to the postings.
     FocusPostings,
+    /// Move down inside whichever split has the keys.
     SelectNext,
+    /// Move up inside whichever split has the keys.
     SelectPrev,
+    /// Add a line, on whichever side is currently short.
     AddPosting,
+    /// Drop the selected line.
     RemovePosting,
+    /// Put the selected line on the other side.
     ToggleSide,
+    /// Step the selected line's account: `true` forward, `false` back.
     CycleAccount(bool),
+    /// Start typing where the cursor is, keeping the text to put back.
     Edit,
+    /// Append a character to the open field.
     Typed(char),
+    /// Drop the last character of the open field.
     Backspaced,
+    /// Keep what was typed and stop typing.
     Committed,
+    /// Put the field back as it was and stop typing.
     Cancelled,
+    /// Check the entry over and write it, recording it if it is new.
     Save,
+    /// The write finished, with the entry's id, or failed.
     Saved(Result<Uuid, String>),
+    /// Strike the entry from the ledger.
     Delete,
+    /// The deletion finished, or failed.
     Struck(Result<(), String>),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // region: Reading a typed amount
+    #[test]
+    fn a_whole_number_is_scaled_to_minor_units() {
+        assert_eq!(parse_amount("1234", Currency::EUR), Some(123_400));
+    }
+
+    #[test]
+    fn a_short_fraction_is_padded_out_to_the_scale() {
+        // `.5` of a euro is fifty cents, not five.
+        assert_eq!(parse_amount("1234.5", Currency::EUR), Some(123_450));
+        assert_eq!(parse_amount("1234.56", Currency::EUR), Some(123_456));
+    }
+
+    #[test]
+    fn separators_and_spaces_are_ignored() {
+        // Typed the way it is read back out, commas and all.
+        assert_eq!(parse_amount("1,234.50", Currency::EUR), Some(123_450));
+        assert_eq!(parse_amount(" 1 234.50 ", Currency::EUR), Some(123_450));
+    }
+
+    #[test]
+    fn more_decimals_than_the_currency_has_are_refused() {
+        // A tenth of a cent is not a euro amount, and rounding it away without
+        // saying so would quietly change what was typed.
+        assert_eq!(parse_amount("0.001", Currency::EUR), None);
+    }
+
+    #[test]
+    fn the_currency_decides_how_many_decimals_fit() {
+        // The same text is refused in euros and accepted in bitcoin.
+        assert_eq!(parse_amount("0.00000001", Currency::EUR), None);
+        assert_eq!(parse_amount("0.00000001", Currency::BTC), Some(1));
+        assert_eq!(parse_amount("1.5", Currency::BTC), Some(150_000_000));
+    }
+
+    #[test]
+    fn text_that_is_not_a_number_is_refused() {
+        assert_eq!(parse_amount("abc", Currency::EUR), None);
+        assert_eq!(parse_amount("1.2.3", Currency::EUR), None);
+        assert_eq!(parse_amount("1.2x", Currency::EUR), None);
+    }
+
+    #[test]
+    fn an_amount_too_large_to_hold_is_refused() {
+        // Scaling to minor units is where it overflows, so the check has to be
+        // after the multiply rather than on the digits typed.
+        assert_eq!(parse_amount("99999999999999999999", Currency::EUR), None);
+        assert_eq!(parse_amount(&i64::MAX.to_string(), Currency::EUR), None);
+    }
+
+    #[test]
+    fn an_empty_field_reads_as_zero_and_is_stopped_later() {
+        // Zero rather than `None`, so a half-written entry still tallies. It
+        // never reaches the ledger: `Magnitude` refuses a non-positive amount.
+        assert_eq!(parse_amount("", Currency::EUR), Some(0));
+        assert!(Magnitude::new(Money::new(0, Currency::EUR)).is_err());
+    }
+    // endregion
+
+    // region: Writing one back out
+    #[test]
+    fn a_stored_amount_is_written_the_way_it_is_typed() {
+        // No symbol and no separators — the field is for digits, and the
+        // currency is the account's business.
+        let amount = Magnitude::new_unchecked(Money::new(123_450, Currency::EUR));
+        assert_eq!(text_amount(amount), "1234.50");
+    }
+
+    #[test]
+    fn writing_and_reading_an_amount_round_trips() {
+        for (minor, currency) in [
+            (150_i64, Currency::EUR),
+            (5, Currency::EUR),
+            (123_456_789, Currency::EUR),
+            (1, Currency::BTC),
+            (150_000_000, Currency::BTC),
+        ] {
+            let text = text_amount(Magnitude::new_unchecked(Money::new(minor, currency)));
+            assert_eq!(
+                parse_amount(&text, currency),
+                Some(minor),
+                "{text} in {currency:?}"
+            );
+        }
+    }
+    // endregion
 }

@@ -1,3 +1,5 @@
+//! [`BalancedPostingsError`] — what can stop a set of postings being accepted.
+
 use thiserror::Error;
 
 use crate::domain::money::MoneyError;

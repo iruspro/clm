@@ -8,8 +8,11 @@ use crate::domain::{AccountGroupId, Name, RepoError};
 /// Input for [`Service`].
 #[derive(Debug)]
 pub struct Command {
+    /// The group to edit.
     pub id: AccountGroupId,
+    /// Its new display name.
     pub name: Name,
+    /// Its new description, or an empty `String` to clear it.
     pub description: String,
 }
 
@@ -22,10 +25,13 @@ impl<GR> Service<GR>
 where
     GR: AccountGroupRepository,
 {
+    /// Takes the repository the service reads and writes through.
     pub fn new(groups: GR) -> Self {
         Service { groups }
     }
 
+    /// Applies the command to the stored group.
+    ///
     /// Read, modify, write — rather than writing the command straight out, so
     /// an edit of a group that is not there fails instead of creating one.
     pub fn execute(&self, cmd: Command) -> Result<(), ServiceError> {
@@ -43,6 +49,7 @@ where
     }
 }
 
+/// What can stop a group being edited.
 #[derive(Error, Debug)]
 pub enum ServiceError {
     /// No group is stored under the id the command names.

@@ -1,3 +1,8 @@
+//! The journal: the recent entries, and what the selected one moves.
+//!
+//! Read-only. Enter opens an entry on its own screen, which is where it is
+//! edited.
+
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -30,8 +35,9 @@ const DATE_WIDTH: u16 = 10;
 const NO_DESCRIPTION: &str = "—";
 
 /// The keys this page answers to, spelled out under it.
-const HINT: &str = "j/k to move · H to go back · q to quit";
+const HINT: &str = "j/k move · Enter open · a new · H back · q quit";
 
+/// The journal screen: the entry list, and the postings of the one selected.
 #[derive(Debug)]
 pub struct Model {
     /// The most recent entries, newest first.
@@ -306,9 +312,13 @@ fn wrapping_prev(current: usize, len: usize) -> usize {
 /// One entry in the list.
 #[derive(Debug)]
 pub struct Entry {
+    /// The entry this row opens.
     id: Uuid,
+    /// The day it happened, as stored: ISO-8601 (`YYYY-MM-DD`).
     date: String,
+    /// What it says about itself, empty when it says nothing.
     description: String,
+    /// How many postings it moves money between.
     posting_counts: u32,
 }
 
@@ -326,7 +336,9 @@ impl From<journal::EntryItem> for Entry {
 /// One posting of the selected entry.
 #[derive(Debug)]
 pub struct Posting {
+    /// The account it lands in, by name.
     account: String,
+    /// Which side of the entry it is on.
     side: Side,
     /// The amount as a magnitude: which way it goes is [`side`](Self::side).
     amount: Money,
@@ -355,10 +367,15 @@ impl Posting {
     }
 }
 
+/// What the journal answers to.
 #[derive(Debug)]
 pub enum Msg {
+    /// The worker has read the entry list, or failed to.
     LoadedEntries(Result<Vec<Entry>, String>),
+    /// The worker has read one entry's postings, or failed to.
     LoadedPostings(Result<Vec<Posting>, String>),
+    /// Move to the next entry and read its postings.
     SelectNext,
+    /// Move to the previous entry and read its postings.
     SelectPrev,
 }

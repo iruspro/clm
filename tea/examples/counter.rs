@@ -1,3 +1,8 @@
+//! The smallest program [`tea`] can run: a counter on two keys.
+//!
+//! Shows the four pieces a program needs — a [`World`], an [`ElmModel`], a
+//! [`Route`] to sit at, and the [`Program`] that ties them together.
+
 use std::fmt::Display;
 use std::time::Duration;
 

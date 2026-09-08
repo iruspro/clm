@@ -1,3 +1,5 @@
+//! [`NameError`] — what can stop a [`Name`](super::Name) being built.
+
 use thiserror::Error;
 
 /// An error from a name operation.

@@ -17,9 +17,10 @@ pub(crate) fn open() -> Result<Terminal> {
     Ok(Terminal::new(CrosstermBackend::new(io::stdout()))?)
 }
 
-/// Initializes the terminal interface.
+/// Claims the screen: raw mode, the alternate screen, and no cursor.
 ///
-/// It enables the raw mode and sets terminal properties.
+/// Also wraps the panic hook, so a crash gives the terminal back before the
+/// message is printed — otherwise it would land on an unusable screen.
 pub(crate) fn enter(terminal: &mut Terminal) -> Result<()> {
     terminal::enable_raw_mode()?;
     execute!(io::stdout(), EnterAlternateScreen)?;
@@ -36,9 +37,7 @@ pub(crate) fn enter(terminal: &mut Terminal) -> Result<()> {
     Ok(())
 }
 
-/// Exits the terminal interface.
-///
-/// It disables the raw mode and reverts back the terminal properties.
+/// Hands the screen back, undoing [`enter`] and showing the cursor again.
 pub(crate) fn exit(terminal: &mut Terminal) -> Result<()> {
     reset()?;
     terminal.show_cursor()?;
@@ -46,10 +45,8 @@ pub(crate) fn exit(terminal: &mut Terminal) -> Result<()> {
     Ok(())
 }
 
-/// Resets the terminal interface.
-///
-/// This function is also used for the panic hook to revert the terminal
-/// properties if unexpected errors occur.
+/// Leaves raw mode and the alternate screen — the part [`exit`] and the panic
+/// hook both need.
 fn reset() -> Result<()> {
     terminal::disable_raw_mode()?;
     execute!(io::stdout(), LeaveAlternateScreen)?;

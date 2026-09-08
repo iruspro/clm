@@ -11,9 +11,13 @@ use crate::domain::{EntryId, RepoError};
 /// The postings replace the entry's own wholesale: a posting has no identity
 /// apart from the entry it belongs to, so there is nothing to edit in place.
 pub struct Command {
+    /// The entry to correct.
     pub id: EntryId,
+    /// The day it happened.
     pub date: Date,
+    /// What it says about itself, or an empty `String` to clear it.
     pub description: String,
+    /// The lines that replace its own, already balanced by their type.
     pub postings: BalancedPostings,
 }
 
@@ -26,10 +30,13 @@ impl<ER> Service<ER>
 where
     ER: EntryRepository,
 {
+    /// Takes the repository the service reads and writes through.
     pub fn new(entries: ER) -> Self {
         Service { entries }
     }
 
+    /// Applies the command to the stored entry.
+    ///
     /// Read, modify, write — so an edit of an entry that is not there fails
     /// instead of recording a new one under the given id.
     pub fn execute(&self, cmd: Command) -> Result<(), ServiceError> {
@@ -48,6 +55,7 @@ where
     }
 }
 
+/// What can stop an entry being corrected.
 #[derive(Error, Debug)]
 pub enum ServiceError {
     /// No entry is stored under the id the command names.

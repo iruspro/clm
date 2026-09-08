@@ -1,3 +1,5 @@
+//! [`MoneyError`] — what can go wrong in a monetary operation.
+
 use thiserror::Error;
 
 use crate::domain::money::Currency;
@@ -7,7 +9,12 @@ use crate::domain::money::Currency;
 pub enum MoneyError {
     /// The two amounts are in different currencies and cannot be combined.
     #[error("currency mismatch: cannot combine {} and {}", .left.code(), .right.code())]
-    CurrencyMismatch { left: Currency, right: Currency },
+    CurrencyMismatch {
+        /// The currency of the left-hand amount.
+        left: Currency,
+        /// The currency of the right-hand one.
+        right: Currency,
+    },
     /// The result does not fit in the underlying `i64` (minor units).
     #[error("arithmetic overflow")]
     Overflow,

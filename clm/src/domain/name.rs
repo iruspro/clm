@@ -65,3 +65,33 @@ impl AsRef<str> for Name {
         &self.0
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_trims_surrounding_whitespace() {
+        let name = Name::new("  Cash \n").expect("non-empty once trimmed");
+        assert_eq!(name.as_ref(), "Cash");
+    }
+
+    #[test]
+    fn new_keeps_whitespace_inside_the_name() {
+        // Only the ends are trimmed; "Savings account" is one name.
+        let name = Name::new("Savings account").expect("non-empty");
+        assert_eq!(name.as_ref(), "Savings account");
+    }
+
+    #[test]
+    fn new_refuses_an_empty_name() {
+        assert!(matches!(Name::new(""), Err(NameError::Empty)));
+    }
+
+    #[test]
+    fn new_refuses_a_name_that_is_only_whitespace() {
+        // It trims to nothing, so it would otherwise become an empty `Name`
+        // and break the invariant the type exists to hold.
+        assert!(matches!(Name::new("   \t\n "), Err(NameError::Empty)));
+    }
+}

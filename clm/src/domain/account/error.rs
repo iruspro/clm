@@ -1,3 +1,5 @@
+//! [`AccountError`] — what can go wrong in an account operation.
+
 use thiserror::Error;
 
 /// An error from an account operation.

@@ -34,7 +34,7 @@ git clone <your-fork-url>
 cd clm
 
 # install the git hooks once per clone (see "Git hooks" below)
-./scripts/setup-hooks.sh
+./.scripts/setup-hooks.sh
 
 # build everything
 cargo build --workspace
@@ -111,7 +111,7 @@ Hooks live in the tracked [`.githooks/`](.githooks) directory. Install them once
 per clone:
 
 ```sh
-./scripts/setup-hooks.sh
+./.scripts/setup-hooks.sh
 ```
 
 This points git at `.githooks/` via `core.hooksPath` (a local, per-clone setting

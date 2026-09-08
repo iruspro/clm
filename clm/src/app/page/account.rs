@@ -1,3 +1,10 @@
+//! One account: its fields above, what has been posted to it below.
+//!
+//! The same screen creates an account and edits one — an id of `None` means it
+//! has not been saved yet. Kind and currency can only be set while it is new:
+//! its postings are recorded under both, so changing either afterwards would
+//! restate history rather than correct it.
+
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -45,27 +52,36 @@ const FIELDS: [Field; 5] = [
     Field::Group,
 ];
 
+/// The account screen: the form, the statement, and where the cursors are.
 #[derive(Debug)]
 pub struct Model {
     /// The account's id, or `None` until it has been saved for the first time.
     id: Option<Uuid>,
+    /// The name as typed.
     name: String,
+    /// The description as typed.
     description: String,
+    /// What the account is for; only settable while it is new.
     kind: AccountKind,
+    /// What it is denominated in; only settable while it is new.
     currency: Currency,
     /// Which of [`groups`](Self::groups) the account belongs to; `None` is
     /// ungrouped.
     group: Option<usize>,
+    /// Every group, in the order the picker steps through them.
     groups: Vec<Group>,
     /// What the account holds, once it has been saved and read back.
     balance: Option<Money>,
     /// What the recent entries moved through this account, newest first.
+    /// Empty until it has been saved — there is nothing to post to yet.
     statement: Vec<Entry>,
+    /// What the keys currently do.
     mode: Mode,
     /// Cursor in [`FIELDS`].
     field: usize,
     /// Cursor in [`statement`](Self::statement).
     selected: usize,
+    /// The outcome of the last action.
     status: Status,
 }
 
@@ -83,18 +99,26 @@ enum Mode {
 /// A field of the account the cursor can sit on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Field {
+    /// Typed into.
     Name,
+    /// Typed into.
     Description,
+    /// Cycled, and only while the account is new.
     Kind,
+    /// Cycled, and only while the account is new.
     Currency,
+    /// Cycled, with "ungrouped" as one of the options.
     Group,
 }
 
 /// The last thing that happened, and whether it worked.
 #[derive(Debug)]
 enum Status {
+    /// Nothing has happened yet.
     Idle,
+    /// It worked; the line is drawn green.
     Done(String),
+    /// It did not; the line is drawn red.
     Failed(String),
 }
 
@@ -803,18 +827,26 @@ fn wrapping_prev(current: usize, len: usize) -> usize {
 pub struct Loaded {
     /// The stored account, or `None` for one that has not been saved yet.
     account: Option<Info>,
+    /// Its recent statement lines, newest first.
     statement: Vec<Entry>,
+    /// Every group, for the group picker.
     groups: Vec<Group>,
 }
 
 /// The account's own fields, as stored.
 #[derive(Debug)]
 struct Info {
+    /// Its display name.
     name: String,
+    /// Its description, empty when it has none.
     description: String,
+    /// What it is for.
     kind: AccountKind,
+    /// What it is denominated in.
     currency: Currency,
+    /// The group it belongs to, or `None` when ungrouped.
     group_id: Option<Uuid>,
+    /// What it holds, in the account's own terms rather than debit-positive.
     balance: Money,
 }
 
@@ -823,7 +855,9 @@ struct Info {
 pub struct Entry {
     /// The entry this line came from — where the line leads.
     id: Uuid,
+    /// The day it happened, as stored: ISO-8601 (`YYYY-MM-DD`).
     date: String,
+    /// What the entry says about itself, empty when it says nothing.
     description: String,
     /// What the entry did to this account, in the account's own terms.
     amount: Money,
@@ -844,24 +878,42 @@ impl Entry {
 /// A group the account can belong to.
 #[derive(Debug)]
 pub struct Group {
+    /// The group the account would be moved into.
     id: Uuid,
+    /// Its display name.
     name: String,
 }
 
+/// What the account screen answers to.
 #[derive(Debug)]
 pub enum Msg {
+    /// The worker has read the account, its statement and the groups, or
+    /// failed to. Boxed: it is much the largest thing a message carries.
     Loaded(Result<Box<Loaded>, String>),
+    /// Hand the keys to the fields.
     FocusFields,
+    /// Hand the keys to the statement.
     FocusStatement,
+    /// Move down inside whichever split has the keys.
     SelectNext,
+    /// Move up inside whichever split has the keys.
     SelectPrev,
+    /// Step the selected field's value forward.
     CycleNext,
+    /// Step the selected field's value back.
     CyclePrev,
+    /// Start typing into the selected field, keeping its text to put back.
     Edit,
+    /// Append a character to the open field.
     Typed(char),
+    /// Drop the last character of the open field.
     Deleted,
+    /// Keep what was typed and stop typing.
     Committed,
+    /// Put the field back as it was and stop typing.
     Cancelled,
+    /// Write the account, creating it if it is new.
     Save,
+    /// The write finished, with the account's id, or failed.
     Saved(Result<Uuid, String>),
 }

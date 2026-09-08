@@ -9,10 +9,16 @@ use crate::domain::{AccountGroupId, AccountId, Name, RepoError};
 /// Input for [`Service`].
 #[derive(Debug)]
 pub struct Command {
+    /// What the account is for; fixed from here on, since its postings are
+    /// recorded under it.
     pub kind: AccountKind,
+    /// What it is denominated in; fixed for the same reason.
     pub currency: Currency,
+    /// Its display name.
     pub name: Name,
+    /// Its description, or an empty `String` for none.
     pub description: String,
+    /// The group to put it in, or `None` to leave it ungrouped.
     pub group_id: Option<AccountGroupId>,
 }
 
@@ -26,10 +32,12 @@ impl<AR> Service<AR>
 where
     AR: AccountRepository,
 {
+    /// Takes the repository the service writes through.
     pub fn new(accounts: AR) -> Self {
         Service { accounts }
     }
 
+    /// Stores the account and returns the id it was given.
     pub fn execute(&self, cmd: Command) -> Result<AccountId, ServiceError> {
         let id = AccountId::new();
 
@@ -47,6 +55,7 @@ where
     }
 }
 
+/// What can stop an account being created.
 #[derive(Error, Debug)]
 pub enum ServiceError {
     /// A repository operation failed (not found or storage error).

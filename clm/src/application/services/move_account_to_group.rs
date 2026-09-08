@@ -12,7 +12,9 @@ use crate::domain::{AccountGroupId, AccountId, RepoError};
 /// the same operation, with no destination.
 #[derive(Debug)]
 pub struct Command {
+    /// The account to move.
     pub account_id: AccountId,
+    /// Where it goes, or `None` to take it out of any group.
     pub group_id: Option<AccountGroupId>,
 }
 
@@ -27,10 +29,13 @@ where
     AR: AccountRepository,
     GR: AccountGroupRepository,
 {
+    /// Takes both repositories: the account is moved, the group is checked.
     pub fn new(accounts: AR, groups: GR) -> Self {
         Service { accounts, groups }
     }
 
+    /// Repoints the account, after making sure the destination exists.
+    ///
     /// The destination is read before the account is touched: the schema sets
     /// `account_group_id` to NULL when a group goes away, and SQLite only
     /// enforces the foreign key when `PRAGMA foreign_keys` is on — so a move to
@@ -59,6 +64,7 @@ where
     }
 }
 
+/// What can stop an account being moved.
 #[derive(Error, Debug)]
 pub enum ServiceError {
     /// No account is stored under the id the command names.

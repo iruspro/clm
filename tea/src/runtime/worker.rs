@@ -25,6 +25,7 @@ impl<Ctx: Send + 'static> Worker<Ctx> {
         Self { jobs }
     }
 
+    /// Queues `job`. It runs after everything already queued, never alongside.
     pub(crate) fn run(&self, job: impl FnOnce(&mut Ctx) + Send + 'static) {
         self.jobs.send(Box::new(job)).expect("failed to send job");
     }

@@ -1,3 +1,5 @@
+//! [`SQLiteAccountRepository`] — [`Account`] aggregates in the `account` table.
+
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ValueRef};
 use rusqlite::{Connection, Error, Row};
 use sea_query::{Expr, ExprTrait, Iden, Query, SqliteQueryBuilder};
@@ -9,11 +11,17 @@ use crate::domain::account::{Account, AccountKind, AccountRepository};
 use crate::domain::money::Currency;
 use crate::domain::{AccountGroupId, AccountId, Name, RepoError};
 
+/// The chart of accounts in SQLite: one row of `account` per [`Account`].
+///
+/// Kind and currency are stored as their domain discriminants, so a row written
+/// by an older build with an unknown value is refused on read rather than
+/// guessed at.
 pub struct SQLiteAccountRepository<'a> {
     db: &'a Connection,
 }
 
 impl<'a> SQLiteAccountRepository<'a> {
+    /// Borrows a connection to work through; it outlives the repository.
     pub fn new(db: &'a Connection) -> Self {
         Self { db }
     }

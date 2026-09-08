@@ -60,3 +60,37 @@ impl Posting {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::money::Currency;
+
+    /// A posting of `amount` cents on `side`.
+    fn posting(side: Side, amount: i64) -> Posting {
+        Posting::new(
+            AccountId::new(),
+            side,
+            Magnitude::new(Money::new(amount, Currency::EUR)).expect("a positive amount"),
+        )
+    }
+
+    #[test]
+    fn a_debit_signs_positive() {
+        assert_eq!(
+            posting(Side::Debit, 150).signed(),
+            Money::new(150, Currency::EUR)
+        );
+    }
+
+    #[test]
+    fn a_credit_signs_negative() {
+        // Debit-positive is a fixed convention here; it does not consult the
+        // account's kind, which is what lets postings be summed before the
+        // accounts they touch are known.
+        assert_eq!(
+            posting(Side::Credit, 150).signed(),
+            Money::new(-150, Currency::EUR)
+        );
+    }
+}

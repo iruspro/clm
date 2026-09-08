@@ -79,10 +79,15 @@ pub fn view(frame: &mut Frame, area: Rect, books: &[Book], line: usize) {
 /// [`drift`](Self::drift) — a check that skipped a kind would not be one.
 #[derive(Debug)]
 pub struct Book {
+    /// The currency this block counts; each is counted on its own.
     currency: Currency,
+    /// What is owned, read the way an asset account reads.
     assets: Money,
+    /// What is owed, as a positive amount.
     liabilities: Money,
+    /// What came in, as a positive amount.
     income: Money,
+    /// What went out, as a positive amount.
     expenses: Money,
     /// What the raw postings sum to. Double entry says zero; anything else
     /// means the books do not add up.

@@ -1,3 +1,11 @@
+//! The accounts screen: parameters above, and what they select below.
+//!
+//! Two splits. The upper one holds the values that narrow the query — which
+//! view, how it is sorted, over what stretch of the journal — and the rows that
+//! lead to a new account, a new group, or home. The lower one holds either the
+//! whole-ledger summary (drawn by [`summary`](super::summary)) or the accounts
+//! of one kind, gathered into their groups. Changing any parameter re-reads.
+
 use ratatui::Frame;
 use ratatui::crossterm::event::KeyCode;
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -29,8 +37,11 @@ const NO_GROUP: &str = "Ungrouped";
 /// The keys this page answers to, spelled out under it.
 const HINT: &str = "J/K splits · j/k move · h/l change · Enter open · g group · H back · q quit";
 
+/// The accounts screen: what was asked for, what came back, and where the
+/// cursors are.
 #[derive(Debug)]
 pub struct Model {
+    /// What the lower split was asked for.
     params: Params,
     /// Whatever the view asked for, once the worker has read it.
     content: Content,
@@ -39,18 +50,22 @@ pub struct Model {
     mode: Mode,
     /// Cursor in the parameters split; indexes [`Params::rows`].
     param: usize,
-    /// Cursor in the accounts list.
+    /// Cursor in the accounts list. Counts accounts only — the group headers
+    /// the list draws between them are not landed on.
     selected: usize,
     /// The line of the summary the reader has scrolled to. It has no cursor
     /// of its own, so this is only ever asked to stay on screen.
     scroll: usize,
 }
 
+/// The values the upper split sets, and the query they add up to.
 #[derive(Debug)]
 pub struct Params {
     /// The summary of the whole ledger, or one kind's accounts.
     view: View,
+    /// Which column the accounts are sorted on.
     by: By,
+    /// Which way that sort runs.
     order: Order,
     /// How much of the journal the balances are summed over.
     period: Period,
@@ -73,7 +88,9 @@ pub enum Content {
 /// Which split the keys act on.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Mode {
+    /// The upper split, where `h` and `l` change a value.
     Params,
+    /// The lower split, where the cursor moves through what came back.
     Content,
 }
 
@@ -92,25 +109,37 @@ pub enum Period {
 /// open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Param {
+    /// The summary, or one of the five kinds.
     View,
+    /// Which column to sort the accounts on.
     By,
+    /// Which way that sort runs.
     Order,
+    /// How much of the journal to sum over.
     Period,
+    /// The year, shown only when the period needs one.
     Year,
+    /// The month, shown only when the period needs one.
     Month,
+    /// Opens the form for an account that does not exist yet.
     NewAccount,
+    /// Opens the form for a group that does not exist yet.
     NewGroup,
+    /// Opens the main menu.
     Home,
 }
 
 /// Which way `l` and `h` step through a parameter's values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
+    /// Forward, as `l` does.
     Next,
+    /// Backward, as `h` does.
     Prev,
 }
 
 impl Model {
+    /// Opens the screen on `view`, over the whole journal, and reads it.
     pub fn init(view: View) -> (Self, Cmd<Msg>) {
         // The pickers start on today. UTC is near enough for choosing which
         // year or month to look at, and asks nothing of the host.
@@ -804,23 +833,37 @@ fn day(year: i32, month: Month) -> String {
     format!("{year:04}-{:02}-01", u8::from(month))
 }
 
+/// One account in the list.
 #[derive(Debug)]
 pub struct Account {
+    /// The account this row opens.
     id: Uuid,
     /// The group the account belongs to, or `None` when it is ungrouped.
     group_id: Option<Uuid>,
+    /// That group's name, empty when the account is ungrouped — the list
+    /// gathers its rows by this, so it needs a value either way.
     group: String,
+    /// The account's display name.
     name: String,
+    /// What it holds, in the account's own terms rather than debit-positive.
     balance: Money,
 }
 
+/// What the accounts screen answers to.
 #[derive(Debug)]
 pub enum Msg {
+    /// Hand the keys to the lower split.
     FocusNext,
+    /// Hand them back to the parameters, at the first row.
     FocusPrev,
+    /// Move down inside whichever split has the keys.
     SelectNext,
+    /// Move up inside whichever split has the keys.
     SelectPrev,
+    /// Step the selected parameter forward, and re-read.
     CycleNext,
+    /// Step the selected parameter back, and re-read.
     CyclePrev,
+    /// The worker has read what the parameters asked for, or failed to.
     Loaded(Result<Content, String>),
 }
